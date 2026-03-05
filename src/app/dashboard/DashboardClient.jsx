@@ -1,7 +1,8 @@
 "use client";
 import { useMemo, useState, useEffect } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
-import { Users, Flame, CalendarCheck, TrendingUp } from "lucide-react";
+import { Users, Flame, CalendarCheck, TrendingUp, Clock, Target, CheckCircle2 } from "lucide-react";
+import { format } from "date-fns";
 
 const STATUS_COLORS = {
   New: "#6366f1", Contacted: "#f59e0b", Connected: "#10b981",
@@ -21,25 +22,34 @@ const CustomTooltip = ({ active, payload, label }) => {
   );
 };
 
+const statusConfig = {
+  idle: { text: "text-slate-400", label: "Idle" },
+  in: { text: "text-emerald-400", label: "Working" },
+  break: { text: "text-amber-400", label: "Break" },
+  out: { text: "text-slate-400", label: "Out" },
+};
+
 export default function DashboardClient() {
   const [leads, setLeads] = useState([]);
+  const [teamAttendance, setTeamAttendance] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    async function fetchLeads() {
+    async function fetchData() {
       try {
-        const res = await fetch("/api/leads");
-        if (res.ok) {
-          const data = await res.json();
-          setLeads(data);
-        }
+        const [leadsRes, attRes] = await Promise.all([
+          fetch("/api/leads"),
+          fetch(`/api/attendance?date=${format(new Date(), "yyyy-MM-dd")}&all=true`),
+        ]);
+        if (leadsRes.ok) setLeads(await leadsRes.json());
+        if (attRes.ok) setTeamAttendance(await attRes.json());
       } catch (err) {
-        console.error("Failed to fetch leads for dashboard:", err);
+        console.error("Failed to fetch dashboard data:", err);
       } finally {
         setLoading(false);
       }
     }
-    fetchLeads();
+    fetchData();
   }, []);
 
   const stats = useMemo(() => {
@@ -62,6 +72,15 @@ export default function DashboardClient() {
 
     return { total, hot, meetings, convRate, byStatus, byQuality };
   }, [leads]);
+
+  const teamStats = useMemo(() => {
+    const punchedIn = teamAttendance.filter(a => a.status === "in" || a.status === "break").length;
+    const totalTeam = teamAttendance.length;
+    const avgHours = totalTeam > 0
+      ? (teamAttendance.reduce((sum, a) => sum + (a.elapsed_seconds || 0), 0) / totalTeam / 3600).toFixed(1)
+      : "0.0";
+    return { punchedIn, totalTeam, avgHours };
+  }, [teamAttendance]);
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -86,6 +105,46 @@ export default function DashboardClient() {
             <p className={`text-3xl font-bold ${card.color}`}>{card.value}</p>
           </div>
         ))}
+      </div>
+
+      {/* Team Attendance Summary */}
+      <div className="glass rounded-2xl p-5">
+        <h3 className="text-sm font-semibold text-slate-300 mb-4 flex items-center gap-2">
+          <Clock size={14} /> Team Attendance — Today
+        </h3>
+        <div className="grid grid-cols-3 gap-4 mb-4">
+          {[
+            { label: "Active Now", value: loading ? "..." : teamStats.punchedIn, color: "text-emerald-400" },
+            { label: "Total BDEs", value: loading ? "..." : teamStats.totalTeam, color: "text-indigo-400" },
+            { label: "Avg Hours", value: loading ? "..." : `${teamStats.avgHours}h`, color: "text-violet-400" },
+          ].map(kpi => (
+            <div key={kpi.label} className="bg-white/5 rounded-xl p-3 text-center">
+              <p className="text-xs text-slate-500 mb-1">{kpi.label}</p>
+              <p className={`text-2xl font-bold ${kpi.color}`}>{kpi.value}</p>
+            </div>
+          ))}
+        </div>
+        {!loading && teamAttendance.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {teamAttendance.map(att => {
+              const s = statusConfig[att.status] || statusConfig.idle;
+              const user = att.users;
+              const hours = ((att.elapsed_seconds || 0) / 3600).toFixed(1);
+              return (
+                <div key={att.id} className="flex items-center gap-2 bg-white/3 rounded-lg px-3 py-2">
+                  <div className="w-7 h-7 rounded-full bg-indigo-500/20 flex items-center justify-center text-xs font-semibold text-indigo-300 flex-shrink-0">
+                    {user?.name?.[0]?.toUpperCase() || "U"}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-medium text-slate-200 truncate">{user?.name || "Unknown"}</p>
+                    <p className="text-[10px] text-slate-500">{hours}h</p>
+                  </div>
+                  <span className={`text-[10px] font-semibold ${s.text}`}>{s.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Charts row */}

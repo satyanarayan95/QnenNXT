@@ -8,7 +8,7 @@ const TABS = ["All", "Suspicious", "Leads", "Attendance"];
 
 export default function ActivityClient() {
   const { data: session } = useSession();
-  const isAdmin = session?.user?.role === "admin";
+  const isAdmin = session?.user?.role === "admin" || session?.user?.role === "owner";
   const [logs, setLogs] = useState([]);
   const [activeTab, setActiveTab] = useState("All");
   const [dateFilter, setDateFilter] = useState(format(new Date(), "yyyy-MM-dd"));

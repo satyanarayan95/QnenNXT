@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 // GET /api/activity?date=2026-03-04&type=all
 export async function GET(req) {
   const session = await auth();
-  if (!session?.user?.email || session.user.role !== "admin") {
+  if (!session?.user?.email || (session.user.role !== "admin" && session.user.role !== "owner")) {
     return NextResponse.json({ error: "Admin only" }, { status: 403 });
   }
 

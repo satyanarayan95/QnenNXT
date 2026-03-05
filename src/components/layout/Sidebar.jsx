@@ -2,12 +2,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Clock, Database, ChevronLeft, ChevronRight, Zap, Shield } from "lucide-react";
+import { LayoutDashboard, Clock, Database, ChevronLeft, ChevronRight, Zap, Shield, Eye } from "lucide-react";
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, adminOnly: true },
   { href: "/attendance", label: "Attendance", icon: Clock },
   { href: "/leads", label: "Lead Database", icon: Database },
+  { href: "/team", label: "Team Monitor", icon: Eye, adminOnly: true },
   { href: "/activity", label: "Activity Monitor", icon: Shield, adminOnly: true },
 ];
 
@@ -15,7 +16,7 @@ export default function Sidebar({ session }) {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
   const role = session?.user?.role;
-  const isAdmin = role === "admin";
+  const isAdmin = role === "admin" || role === "owner";
 
   const visibleItems = navItems.filter(item => !item.adminOnly || isAdmin);
 

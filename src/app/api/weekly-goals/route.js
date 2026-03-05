@@ -7,7 +7,12 @@ async function getUserId(email) {
   return data?.id;
 }
 
-// GET /api/weekly-goals?weekStart=2026-03-03
+function isAdminOrOwner(role) {
+  return role === "admin" || role === "owner";
+}
+
+// GET /api/weekly-goals?weekStart=2026-03-03&userId=<uuid>
+// Admin/owner can pass userId to see any BDE's weekly goals
 export async function GET(req) {
   const session = await auth();
   if (!session?.user?.email) {
@@ -18,13 +23,22 @@ export async function GET(req) {
   const weekStart = searchParams.get("weekStart");
   if (!weekStart) return NextResponse.json({ error: "weekStart required" }, { status: 400 });
 
-  const userId = await getUserId(session.user.email);
-  if (!userId) return NextResponse.json({ weekGoal: "", dayGoals: {} });
+  const requestedUserId = searchParams.get("userId");
+  const isPrivileged = isAdminOrOwner(session.user.role);
+
+  let targetUserId;
+  if (requestedUserId && isPrivileged) {
+    targetUserId = requestedUserId;
+  } else {
+    targetUserId = await getUserId(session.user.email);
+  }
+
+  if (!targetUserId) return NextResponse.json({ weekGoal: "", dayGoals: {} });
 
   const { data, error } = await supabase
     .from("weekly_goals")
-    .select("*")
-    .eq("user_id", userId)
+    .select("*, users(name, email)")
+    .eq("user_id", targetUserId)
     .eq("week_start", weekStart)
     .single();
 

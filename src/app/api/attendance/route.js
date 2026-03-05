@@ -11,7 +11,12 @@ async function getUserId(email) {
   return data?.id;
 }
 
-// GET /api/attendance?date=2026-03-04
+function isAdminOrOwner(role) {
+  return role === "admin" || role === "owner";
+}
+
+// GET /api/attendance?date=2026-03-04&userId=<uuid>&all=true
+// Admin can: pass userId for one BDE, or all=true for all BDEs on that date
 export async function GET(req) {
   const session = await auth();
   if (!session?.user?.email) {
@@ -20,16 +25,39 @@ export async function GET(req) {
 
   const { searchParams } = new URL(req.url);
   const date = searchParams.get("date") || new Date().toISOString().slice(0, 10);
-  const userId = await getUserId(session.user.email);
+  const requestedUserId = searchParams.get("userId");
+  const fetchAll = searchParams.get("all") === "true";
+  const isPrivileged = isAdminOrOwner(session.user.role);
 
-  if (!userId) {
+  // Admin requests all users' attendance for a date
+  if (fetchAll && isPrivileged) {
+    const { data, error } = await supabase
+      .from("attendance")
+      .select("*, users(id, name, email, image, role)")
+      .eq("date", date);
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    return NextResponse.json(data || []);
+  }
+
+  // Determine target user
+  let targetUserId;
+  if (requestedUserId && isPrivileged) {
+    targetUserId = requestedUserId;
+  } else {
+    targetUserId = await getUserId(session.user.email);
+  }
+
+  if (!targetUserId) {
     return NextResponse.json({ status: "idle", sessions: [], elapsed_seconds: 0, punch_in_time: null });
   }
 
   const { data, error } = await supabase
     .from("attendance")
-    .select("*")
-    .eq("user_id", userId)
+    .select("*, users(name, email)")
+    .eq("user_id", targetUserId)
     .eq("date", date)
     .single();
 
