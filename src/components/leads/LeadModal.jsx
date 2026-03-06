@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
-import { Plus, X, Save } from "lucide-react";
+import { Plus, X, Save, AlertTriangle, Loader2 } from "lucide-react";
 
 const LEAD_STATUS = ["New", "Contacted", "Connected", "Meeting Scheduled", "Converted", "Dead"];
 const LEAD_QUALITY = ["Hot", "Warm", "Cold"];
@@ -19,6 +19,8 @@ const emptyLead = {
   meetingDateTime: "", dealValue: "", conversionProbability: "", lastUpdated: "", notes: "",
 };
 
+const REQUIRED_FIELDS = ["contactName", "phone"];
+
 const FieldGroup = ({ title, children }) => (
   <div>
     <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">{title}</h3>
@@ -26,39 +28,72 @@ const FieldGroup = ({ title, children }) => (
   </div>
 );
 
-const Field = ({ label, children }) => (
+const Field = ({ label, children, required }) => (
   <div>
-    <label className="text-xs text-slate-400 mb-1 block">{label}</label>
+    <label className="text-xs text-slate-400 mb-1 block">
+      {label}
+      {required && <span className="text-red-400 ml-0.5">*</span>}
+    </label>
     {children}
   </div>
 );
 
 const inputCls = "w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-indigo-500/50 transition-all";
+const inputErrorCls = "w-full bg-white/5 border border-red-500/40 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-red-500/50 transition-all";
 const selectCls = `${inputCls} cursor-pointer`;
 
 export default function LeadModal({ lead, onSave, onClose, nextId }) {
   const [form, setForm] = useState(lead || { ...emptyLead, id: nextId });
+  const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState({});
+  const [saveError, setSaveError] = useState("");
 
   useEffect(() => {
     setForm(lead || { ...emptyLead, id: nextId });
+    setErrors({});
+    setSaveError("");
   }, [lead, nextId]);
 
-  const set = (key, val) => setForm(f => ({ ...f, [key]: val }));
+  const set = (key, val) => {
+    setForm(f => ({ ...f, [key]: val }));
+    // Clear field error on change
+    if (errors[key]) {
+      setErrors(prev => { const n = { ...prev }; delete n[key]; return n; });
+    }
+  };
 
-  const handleSave = () => {
-    const updated = { ...form, lastUpdated: new Date().toLocaleDateString("en-GB") };
-    onSave(updated);
-    onClose();
+  const validate = () => {
+    const newErrors = {};
+    if (!form.contactName?.trim()) newErrors.contactName = "Contact name is required";
+    if (!form.phone?.trim()) newErrors.phone = "Phone number is required";
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleSave = async () => {
+    if (!validate()) return;
+
+    setSaving(true);
+    setSaveError("");
+    try {
+      const updated = { ...form, lastUpdated: new Date().toLocaleDateString("en-GB") };
+      await onSave(updated);
+      onClose();
+    } catch (err) {
+      setSaveError(err.message || "Failed to save lead");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-end" onClick={onClose}>
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm modal-backdrop" />
 
       {/* Panel */}
       <div
-        className="relative w-full max-w-2xl h-full bg-surface-800 border-l border-indigo-500/15 flex flex-col shadow-2xl animate-slide-up overflow-hidden"
+        className="relative w-full max-w-2xl h-full bg-surface-800 border-l border-indigo-500/15 flex flex-col shadow-2xl overflow-hidden"
         onClick={e => e.stopPropagation()}
         style={{ animation: "slideInRight 0.3s ease-out" }}
       >
@@ -75,15 +110,35 @@ export default function LeadModal({ lead, onSave, onClose, nextId }) {
 
         {/* Body */}
         <div className="flex-1 overflow-auto px-6 py-5">
+          {/* Save Error */}
+          {saveError && (
+            <div className="flex items-center gap-2 px-3 py-2 mb-4 bg-red-500/10 border border-red-500/20 rounded-lg">
+              <AlertTriangle size={12} className="text-red-400 flex-shrink-0" />
+              <p className="text-xs text-red-300">{saveError}</p>
+            </div>
+          )}
+
           <FieldGroup title="Contact Info">
-            <Field label="Contact Name">
-              <input className={inputCls} value={form.contactName} onChange={e => set("contactName", e.target.value)} placeholder="Full name" />
+            <Field label="Contact Name" required>
+              <input
+                className={errors.contactName ? inputErrorCls : inputCls}
+                value={form.contactName}
+                onChange={e => set("contactName", e.target.value)}
+                placeholder="Full name"
+              />
+              {errors.contactName && <p className="text-[10px] text-red-400 mt-1">{errors.contactName}</p>}
             </Field>
             <Field label="Company Name">
               <input className={inputCls} value={form.companyName} onChange={e => set("companyName", e.target.value)} placeholder="Company" />
             </Field>
-            <Field label="Phone">
-              <input className={inputCls} value={form.phone} onChange={e => set("phone", e.target.value)} placeholder="+91 00000 00000" />
+            <Field label="Phone" required>
+              <input
+                className={errors.phone ? inputErrorCls : inputCls}
+                value={form.phone}
+                onChange={e => set("phone", e.target.value)}
+                placeholder="+91 00000 00000"
+              />
+              {errors.phone && <p className="text-[10px] text-red-400 mt-1">{errors.phone}</p>}
             </Field>
             <Field label="Email">
               <input className={inputCls} type="email" value={form.email} onChange={e => set("email", e.target.value)} placeholder="email@company.com" />
@@ -218,19 +273,18 @@ export default function LeadModal({ lead, onSave, onClose, nextId }) {
           </button>
           <button
             onClick={handleSave}
-            className="flex items-center gap-2 px-5 py-2 text-sm font-medium gradient-brand rounded-xl text-white hover:opacity-90 transition-opacity"
+            disabled={saving}
+            className="flex items-center gap-2 px-5 py-2 text-sm font-medium gradient-brand rounded-xl text-white hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Save size={14} /> Save Lead
+            {saving ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <Save size={14} />
+            )}
+            {saving ? "Saving..." : "Save Lead"}
           </button>
         </div>
       </div>
-
-      <style>{`
-        @keyframes slideInRight {
-          from { transform: translateX(100%); opacity: 0; }
-          to { transform: translateX(0); opacity: 1; }
-        }
-      `}</style>
     </div>
   );
 }

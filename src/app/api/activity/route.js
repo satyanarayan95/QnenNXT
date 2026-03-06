@@ -24,13 +24,18 @@ export async function GET(req) {
     query = query.gte("created_at", `${date}T00:00:00`).lt("created_at", `${date}T23:59:59`);
   }
 
+  // Exclude admin activities from results — only show BDE actions
+  query = query.eq("role", "bde");
+
   // Type filter
   if (type === "suspicious") {
     query = query.not("flag", "is", null);
   } else if (type === "leads") {
     query = query.ilike("action", "%LEAD%");
   } else if (type === "attendance") {
-    query = query.ilike("action", "%ATTENDANCE%");
+    query = query.or("action.ilike.%ATTENDANCE%,action.ilike.%LOGIN%,action.ilike.%LOGOUT%");
+  } else if (type === "objectives") {
+    query = query.or("action.ilike.%OBJECTIVE%,action.ilike.%WEEKLY%");
   }
 
   const { data, error } = await query;
@@ -42,6 +47,7 @@ export async function GET(req) {
 }
 
 // POST /api/activity — log an activity
+// Silently skips logging for admin/owner users
 export async function POST(req) {
   const session = await auth();
   if (!session?.user?.email) {
@@ -49,13 +55,24 @@ export async function POST(req) {
   }
 
   const body = await req.json();
+  const role = body.role || session.user.role || "bde";
+
+  // Don't log admin/owner activities — silently return success
+  if (role === "admin" || role === "owner") {
+    return NextResponse.json({ skipped: true });
+  }
+
+  // Don't log PAGE_VISIT events (deprecated)
+  if (body.action === "PAGE_VISIT") {
+    return NextResponse.json({ skipped: true });
+  }
 
   const { data, error } = await supabase
     .from("activity_logs")
     .insert({
       user_email: body.userEmail || session.user.email,
       user_name: body.userName || session.user.name || "Unknown",
-      role: body.role || session.user.role || "bde",
+      role,
       action: body.action,
       details: body.details || {},
       flag: body.flag || null,

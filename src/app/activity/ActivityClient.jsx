@@ -1,10 +1,29 @@
 "use client";
 import { useState, useEffect, useMemo } from "react";
 import { useSession } from "next-auth/react";
-import { Shield, AlertTriangle, Activity, Clock, Filter, Download, Users } from "lucide-react";
+import { Shield, AlertTriangle, Activity, Clock, Filter, Download, Users, Target, FileText, LogIn, LogOut } from "lucide-react";
 import { format } from "date-fns";
 
-const TABS = ["All", "Suspicious", "Leads", "Attendance"];
+const TABS = ["All", "Suspicious", "Leads", "Attendance", "Objectives"];
+
+const ACTION_LABELS = {
+  LOGIN: { label: "Login", icon: LogIn, color: "text-emerald-400" },
+  LOGOUT: { label: "Logout", icon: LogOut, color: "text-slate-400" },
+  LEAD_ADD: { label: "Lead Added", icon: Users, color: "text-indigo-400" },
+  LEAD_EDIT: { label: "Lead Edited", icon: Users, color: "text-blue-400" },
+  LEAD_DELETE: { label: "Lead Deleted", icon: Users, color: "text-red-400" },
+  LEAD_EXPORT: { label: "Lead Export", icon: Download, color: "text-red-400" },
+  LEAD_MASS_IMPORT: { label: "Mass Import", icon: Users, color: "text-violet-400" },
+  LEAD_DUPLICATE_ATTEMPT: { label: "Duplicate Attempt", icon: AlertTriangle, color: "text-amber-400" },
+  ATTENDANCE_IN: { label: "Punch In", icon: Clock, color: "text-emerald-400" },
+  ATTENDANCE_OUT: { label: "Punch Out", icon: Clock, color: "text-slate-400" },
+  ATTENDANCE_BREAK: { label: "Break Toggle", icon: Clock, color: "text-amber-400" },
+  OBJECTIVE_ADD: { label: "Objective Added", icon: FileText, color: "text-indigo-400" },
+  OBJECTIVE_COMPLETE: { label: "Objective Done", icon: FileText, color: "text-emerald-400" },
+  OBJECTIVE_SUBMIT: { label: "Objectives Submitted", icon: FileText, color: "text-violet-400" },
+  WEEKLY_GOAL_SUBMIT: { label: "Weekly Goals Submitted", icon: Target, color: "text-violet-400" },
+  WEEKLY_REVIEW_SUBMIT: { label: "Weekly Review Submitted", icon: Target, color: "text-amber-400" },
+};
 
 export default function ActivityClient() {
   const { data: session } = useSession();
@@ -19,7 +38,7 @@ export default function ActivityClient() {
     async function load() {
       setLoading(true);
       try {
-        const typeMap = { All: "all", Suspicious: "suspicious", Leads: "leads", Attendance: "attendance" };
+        const typeMap = { All: "all", Suspicious: "suspicious", Leads: "leads", Attendance: "attendance", Objectives: "objectives" };
         const type = typeMap[activeTab] || "all";
         const res = await fetch(`/api/activity?date=${dateFilter}&type=${type}`);
         if (res.ok) {
@@ -37,11 +56,11 @@ export default function ActivityClient() {
 
   const stats = useMemo(() => {
     const total = logs.length;
-    const duplicates = logs.filter(l => l.action === "LEAD_DUPLICATE_ATTEMPT").length;
-    const exports = logs.filter(l => l.action === "LEAD_EXPORT").length;
+    const logins = logs.filter(l => l.action === "LOGIN").length;
+    const objectiveActions = logs.filter(l => l.action?.startsWith("OBJECTIVE") || l.action?.startsWith("WEEKLY")).length;
     const warnings = logs.filter(l => l.flag === "warning").length;
     const alerts = logs.filter(l => l.flag === "alert").length;
-    return { total, duplicates, exports, warnings, alerts };
+    return { total, logins, objectiveActions, warnings, alerts };
   }, [logs]);
 
   if (!isAdmin) {
@@ -62,7 +81,7 @@ export default function ActivityClient() {
           <h1 className="text-xl font-bold text-white flex items-center gap-2">
             <Activity size={20} className="text-indigo-400" /> Activity Monitor
           </h1>
-          <p className="text-slate-400 text-sm mt-0.5">Track BDE actions, detect suspicious behavior</p>
+          <p className="text-slate-400 text-sm mt-0.5">Track BDE actions — logins, objectives, leads, attendance</p>
         </div>
         <input
           type="date"
@@ -76,8 +95,8 @@ export default function ActivityClient() {
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {[
           { label: "Total Actions", value: stats.total, icon: Activity, color: "text-slate-200" },
-          { label: "Duplicates", value: stats.duplicates, icon: AlertTriangle, color: "text-amber-400" },
-          { label: "Exports", value: stats.exports, icon: Download, color: "text-red-400" },
+          { label: "Logins", value: stats.logins, icon: LogIn, color: "text-emerald-400" },
+          { label: "Objectives", value: stats.objectiveActions, icon: Target, color: "text-violet-400" },
           { label: "Warnings", value: stats.warnings, icon: AlertTriangle, color: "text-amber-400" },
           { label: "Alerts", value: stats.alerts, icon: Shield, color: "text-red-400" },
         ].map(kpi => (
@@ -126,7 +145,7 @@ export default function ActivityClient() {
               {loading ? (
                 <tr>
                   <td colSpan={5} className="text-center py-12">
-                    <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
+                    <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto" />
                   </td>
                 </tr>
               ) : logs.length === 0 ? (
@@ -134,42 +153,46 @@ export default function ActivityClient() {
                   <td colSpan={5} className="text-center py-12 text-slate-500">No activity found</td>
                 </tr>
               ) : (
-                logs.map(log => (
-                  <tr
-                    key={log.id}
-                    className={`border-b border-white/5 transition-colors ${
-                      log.flag === "alert" ? "bg-red-500/5" : log.flag === "warning" ? "bg-amber-500/5" : "hover:bg-white/3"
-                    }`}
-                  >
-                    <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
-                      {log.created_at ? format(new Date(log.created_at), "HH:mm:ss") : "-"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <p className="text-slate-200 text-xs">{log.user_name || log.user_email}</p>
-                      <p className="text-slate-500 text-[10px]">{log.role}</p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-white/5 text-slate-300">
-                        {log.action}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-slate-400 text-xs max-w-xs truncate">
-                      {log.details ? JSON.stringify(log.details).slice(0, 100) : "-"}
-                    </td>
-                    <td className="px-4 py-3">
-                      {log.flag === "alert" && (
-                        <span className="text-red-400 text-xs font-semibold flex items-center gap-1">
-                          <Shield size={11} /> Alert
+                logs.map(log => {
+                  const actionInfo = ACTION_LABELS[log.action] || { label: log.action, icon: Activity, color: "text-slate-400" };
+                  const ActionIcon = actionInfo.icon;
+                  return (
+                    <tr
+                      key={log.id}
+                      className={`border-b border-white/5 transition-colors ${
+                        log.flag === "alert" ? "bg-red-500/5" : log.flag === "warning" ? "bg-amber-500/5" : "hover:bg-white/3"
+                      }`}
+                    >
+                      <td className="px-4 py-3 text-slate-400 whitespace-nowrap text-xs">
+                        {log.created_at ? format(new Date(log.created_at), "HH:mm:ss") : "-"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="text-slate-200 text-xs font-medium">{log.user_name || log.user_email}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-medium bg-white/5 ${actionInfo.color}`}>
+                          <ActionIcon size={10} />
+                          {actionInfo.label}
                         </span>
-                      )}
-                      {log.flag === "warning" && (
-                        <span className="text-amber-400 text-xs font-semibold flex items-center gap-1">
-                          <AlertTriangle size={11} /> Warning
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                      <td className="px-4 py-3 text-slate-400 text-xs max-w-xs truncate">
+                        {log.details ? formatDetails(log.details) : "-"}
+                      </td>
+                      <td className="px-4 py-3">
+                        {log.flag === "alert" && (
+                          <span className="text-red-400 text-xs font-semibold flex items-center gap-1">
+                            <Shield size={11} /> Alert
+                          </span>
+                        )}
+                        {log.flag === "warning" && (
+                          <span className="text-amber-400 text-xs font-semibold flex items-center gap-1">
+                            <AlertTriangle size={11} /> Warning
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -177,4 +200,15 @@ export default function ActivityClient() {
       </div>
     </div>
   );
+}
+
+// Format details object into readable string
+function formatDetails(details) {
+  if (typeof details === "string") return details;
+  const entries = Object.entries(details);
+  if (entries.length === 0) return "-";
+  return entries
+    .filter(([k]) => k !== "timestamp")
+    .map(([k, v]) => `${k}: ${v}`)
+    .join(", ");
 }

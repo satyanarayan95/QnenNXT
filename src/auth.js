@@ -34,6 +34,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             { email, name: user.name || "", image: user.image || "", role },
             { onConflict: "email" }
           );
+
+        // Log login activity for BDE users (not admins)
+        if (role === "bde") {
+          await supabase.from("activity_logs").insert({
+            user_email: email,
+            user_name: user.name || "Unknown",
+            role,
+            action: "LOGIN",
+            details: { method: "google", timestamp: new Date().toISOString() },
+            flag: null,
+          });
+        }
       } catch (err) {
         console.error("User sync error:", err);
       }

@@ -14,38 +14,46 @@ async function getUserId(email) {
 
 // Helper: convert camelCase lead to snake_case DB row
 function toDbLead(lead) {
+  const str = (v) => v ?? "";
+  const dateOrNull = (v) => (v && v.trim?.() ? v : null);
+  const numOrNull = (v) => {
+    if (v === "" || v === null || v === undefined) return null;
+    const n = Number(v);
+    return isNaN(n) ? null : n;
+  };
+
   return {
-    contact_name: lead.contactName ?? "",
-    company_name: lead.companyName ?? "",
-    phone: lead.phone ?? "",
-    email: lead.email ?? "",
-    website: lead.website ?? "",
-    linkedin: lead.linkedin ?? "",
-    twitter: lead.twitter ?? "",
-    industry: lead.industry ?? "",
-    company_size: lead.companySize ?? "",
-    location: lead.location ?? "",
-    lead_source: lead.leadSource ?? "",
-    lead_quality: lead.leadQuality ?? "Cold",
-    quality_score: lead.qualityScore ?? null,
-    reason_for_shortlisting: lead.reasonForShortlisting ?? "",
-    pain_points: lead.painPoints ?? "",
-    decision_maker: lead.decisionMaker ?? "Yes",
-    lead_status: lead.leadStatus ?? "New",
-    reachout_timeline: lead.reachoutTimeline ?? "",
-    first_reachout_date: lead.firstReachoutDate || null,
-    reachout_method: lead.reachoutMethod ?? "",
-    lead_response: lead.leadResponse ?? "",
-    response_date: lead.responseDate || null,
-    connected_date_time: lead.connectedDateTime ?? "",
-    follow_up_count: lead.followUpCount ?? 0,
-    next_follow_up_date: lead.nextFollowUpDate || null,
-    meeting_scheduled: lead.meetingScheduled ?? "No",
-    meeting_date_time: lead.meetingDateTime ?? "",
-    deal_value: lead.dealValue ?? null,
-    conversion_probability: lead.conversionProbability ?? null,
-    lead_found_date: lead.leadFoundDate || null,
-    notes: lead.notes ?? "",
+    contact_name: str(lead.contactName),
+    company_name: str(lead.companyName),
+    phone: str(lead.phone),
+    email: str(lead.email),
+    website: str(lead.website),
+    linkedin: str(lead.linkedin),
+    twitter: str(lead.twitter),
+    industry: str(lead.industry),
+    company_size: str(lead.companySize),
+    location: str(lead.location),
+    lead_source: str(lead.leadSource),
+    lead_quality: lead.leadQuality || "Cold",
+    quality_score: numOrNull(lead.qualityScore),
+    reason_for_shortlisting: str(lead.reasonForShortlisting),
+    pain_points: str(lead.painPoints),
+    decision_maker: lead.decisionMaker || "Yes",
+    lead_status: lead.leadStatus || "New",
+    reachout_timeline: str(lead.reachoutTimeline),
+    first_reachout_date: dateOrNull(lead.firstReachoutDate),
+    reachout_method: str(lead.reachoutMethod),
+    lead_response: str(lead.leadResponse),
+    response_date: dateOrNull(lead.responseDate),
+    connected_date_time: str(lead.connectedDateTime),
+    follow_up_count: numOrNull(lead.followUpCount) ?? 0,
+    next_follow_up_date: dateOrNull(lead.nextFollowUpDate),
+    meeting_scheduled: lead.meetingScheduled || "No",
+    meeting_date_time: str(lead.meetingDateTime),
+    deal_value: numOrNull(lead.dealValue),
+    conversion_probability: numOrNull(lead.conversionProbability),
+    lead_found_date: dateOrNull(lead.leadFoundDate),
+    notes: str(lead.notes),
   };
 }
 
@@ -97,7 +105,7 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const isAdmin = session.user.role === "admin";
+  const isAdmin = session.user.role === "admin" || session.user.role === "owner";
   let query = supabase.from("leads").select("*").order("id", { ascending: true });
 
   if (!isAdmin) {

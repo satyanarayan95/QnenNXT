@@ -12,7 +12,6 @@ function isAdminOrOwner(role) {
 }
 
 // GET /api/objectives?date=2026-03-04&userId=<uuid>
-// Admin/owner can pass userId to see any BDE's objectives
 export async function GET(req) {
   const session = await auth();
   if (!session?.user?.email) {
@@ -24,7 +23,6 @@ export async function GET(req) {
   const requestedUserId = searchParams.get("userId");
   const isPrivileged = isAdminOrOwner(session.user.role);
 
-  // Determine which user's data to fetch
   let targetUserId;
   if (requestedUserId && isPrivileged) {
     targetUserId = requestedUserId;
@@ -63,7 +61,7 @@ export async function POST(req) {
 
   const { data, error } = await supabase
     .from("objectives")
-    .insert({ user_id: userId, date, html: body.html, done: body.done ?? false })
+    .insert({ user_id: userId, date, html: body.html, done: body.done ?? false, submitted: false })
     .select()
     .single();
 
@@ -75,6 +73,7 @@ export async function POST(req) {
 }
 
 // PUT /api/objectives — update objective (toggle done or update html)
+// Once submitted, no edits allowed
 export async function PUT(req) {
   const session = await auth();
   if (!session?.user?.email) {
@@ -83,6 +82,20 @@ export async function PUT(req) {
 
   const body = await req.json();
   if (!body.id) return NextResponse.json({ error: "id required" }, { status: 400 });
+
+  // Check if already submitted
+  const { data: existing } = await supabase
+    .from("objectives")
+    .select("submitted")
+    .eq("id", body.id)
+    .single();
+
+  if (existing?.submitted) {
+    return NextResponse.json(
+      { error: "This objective has been submitted and cannot be modified" },
+      { status: 403 }
+    );
+  }
 
   const updates = {};
   if (body.html !== undefined) updates.html = body.html;
@@ -102,7 +115,35 @@ export async function PUT(req) {
   return NextResponse.json(data);
 }
 
+// PATCH /api/objectives — bulk submit all objectives for a date (lock them)
+export async function PATCH(req) {
+  const session = await auth();
+  if (!session?.user?.email) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const userId = await getUserId(session.user.email);
+  if (!userId) return NextResponse.json({ error: "User not synced" }, { status: 400 });
+
+  const body = await req.json();
+  const date = body.date || new Date().toISOString().slice(0, 10);
+
+  const { data, error } = await supabase
+    .from("objectives")
+    .update({ submitted: true })
+    .eq("user_id", userId)
+    .eq("date", date)
+    .select();
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json(data || []);
+}
+
 // DELETE /api/objectives?id=123
+// Cannot delete submitted objectives
 export async function DELETE(req) {
   const session = await auth();
   if (!session?.user?.email) {
@@ -112,6 +153,20 @@ export async function DELETE(req) {
   const { searchParams } = new URL(req.url);
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
+
+  // Check if submitted
+  const { data: existing } = await supabase
+    .from("objectives")
+    .select("submitted")
+    .eq("id", id)
+    .single();
+
+  if (existing?.submitted) {
+    return NextResponse.json(
+      { error: "Cannot delete a submitted objective" },
+      { status: 403 }
+    );
+  }
 
   const { error } = await supabase.from("objectives").delete().eq("id", id);
   if (error) {

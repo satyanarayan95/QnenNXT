@@ -3,15 +3,31 @@ import { useState, useEffect } from "react";
 import { signOut } from "next-auth/react";
 import { LogOut, Bell } from "lucide-react";
 import { format } from "date-fns";
+import { logActivity, ACTION_TYPES } from "@/lib/activityLogger";
 
 export default function TopBar({ session }) {
   const [mounted, setMounted] = useState(false);
   const now = new Date();
   const greeting = now.getHours() < 12 ? "Good morning" : now.getHours() < 18 ? "Good afternoon" : "Good evening";
+  const isAdmin = session?.user?.role === "admin" || session?.user?.role === "owner";
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  const handleSignOut = async () => {
+    // Log logout for BDE users
+    if (!isAdmin) {
+      await logActivity({
+        userEmail: session?.user?.email || "",
+        userName: session?.user?.name || "",
+        role: session?.user?.role || "bde",
+        action: ACTION_TYPES.LOGOUT,
+        details: { timestamp: new Date().toISOString() },
+      });
+    }
+    signOut({ callbackUrl: "/login" });
+  };
 
   return (
     <header className="glass-dark border-b border-indigo-500/10 px-6 py-3 flex items-center justify-between flex-shrink-0">
@@ -58,7 +74,7 @@ export default function TopBar({ session }) {
         </div>
 
         <button
-          onClick={() => signOut({ callbackUrl: "/login" })}
+          onClick={handleSignOut}
           className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-400 hover:text-red-400 border border-slate-700 hover:border-red-500/50 rounded-lg transition-all"
         >
           <LogOut size={13} />
